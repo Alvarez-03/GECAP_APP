@@ -75,13 +75,13 @@ const volver = () => {
     <!-- ================================================= -->
     <!-- DISEÑO MÓVIL (< lg)                               -->
     <!-- ================================================= -->
-    <div class="lg:hidden min-h-dvh flex flex-col bg-white">
+    <div class="lg:hidden min-h-dvh flex flex-col bg-gecap-darkblue">
       <!-- Cabecera superior oscura con resplandor sutil -->
       <div
-        class="relative bg-gecap-darkblue text-white px-5 pt-5 pb-14 flex flex-col items-center text-center overflow-hidden"
+        class="relative bg-gecap-darkblue text-white px-5 pt-2 pb-4 flex flex-col items-center text-center overflow-hidden"
         style="background-image: radial-gradient(circle at 50% 35%, rgba(30, 58, 138, 0.45), transparent 70%);"
       >
-        <div class="w-full flex items-center justify-between mb-3 z-10">
+        <div class="w-full flex items-center justify-between mb-1 z-10">
           <button
             type="button"
             @click="volver"
@@ -92,11 +92,11 @@ const volver = () => {
           </button>
         </div>
 
-        <div class="w-28 h-28 ring-2shadow-lg flex items-center justify-center overflow-hidden mb-3">
+        <div class="w-28 h-28 ring-2shadow-lg flex items-center justify-center overflow-hidden mb-1">
           <img
             src="/LOGO_GECAP.png"
             alt="Escudo GECAP"
-            class="w-full h-full object-contain p-1.5"
+            class="w-full h-full object-contain"
           />
         </div>
 
@@ -107,7 +107,7 @@ const volver = () => {
       </div>
 
       <!-- Tarjeta blanca redondeada superpuesta -->
-      <div class="flex-1 -mt-6 bg-white rounded-t-3xl px-6 pt-7 pb-5 flex flex-col justify-between shadow-[0_-8px_24px_rgba(15,23,42,0.12)]">
+      <div class="flex-1 bg-white rounded-t-3xl px-6 pt-7 flex flex-col justify-between shadow-[0_-8px_24px_rgba(15,23,42,0.12)]">
         <div class="space-y-4">
           <div class="space-y-1">
             <h2 class="text-xl font-black text-slate-900 leading-tight">
@@ -191,7 +191,7 @@ const volver = () => {
             </button>
           </form>
 
-          <div class="pt-3 border-t border-slate-100 text-center text-xs text-slate-500">
+          <div class="pt-1 border-t border-slate-100 text-center text-xs text-slate-500">
             <span>¿Aún no estás registrado? </span>
             <button
               type="button"
@@ -203,7 +203,7 @@ const volver = () => {
           </div>
         </div>
 
-        <p class="text-[10px] text-slate-400 text-center font-medium pt-6">
+        <p class="text-[10px] text-slate-400 text-center font-medium pt-3">
           Policía Nacional & Alcaldía Municipal
         </p>
       </div>

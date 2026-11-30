@@ -26,7 +26,7 @@ let alertasLayer = null
 // Función para crear un pin SVG seguro para Bases / CAIs
 const crearIconoBase = (tipo) => {
   const esCAI = tipo?.toUpperCase().includes('CAI')
-  const colorBg = esCAI ? 'bg-red-600' : 'bg-gecap-darkblue'
+  const colorBg = 'bg-blue-800'
   const iconoTexto = esCAI ? 'CAI' : 'POL'
 
   return L.divIcon({
@@ -55,7 +55,7 @@ const crearIconoAlerta = (alerta) => {
     html: `
       <div class="relative flex items-center justify-center">
         ${esPendiente ? '<span class="absolute -inset-1 rounded-full bg-red-500/40 animate-ping"></span>' : ''}
-        <div class="relative flex items-center gap-1 px-2.5 py-1 bg-slate-900/95 border-2 ${esPendiente ? 'border-red-500 text-red-400' : 'border-amber-500 text-amber-400'} rounded-full shadow-lg backdrop-blur-md">
+        <div class="relative flex items-center gap-1 px-2.5 py-1 bg-gecap-darkblue/95 border-2 text-white ${esPendiente ? 'border-red-500' : 'border-amber-500'} rounded-full shadow-lg backdrop-blur-md">
           <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
           </svg>
