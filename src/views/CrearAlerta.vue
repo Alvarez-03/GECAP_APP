@@ -1,40 +1,43 @@
 <script setup>
-import { ref, onMounted, watch, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Mic, MicOff, Video, Send, Loader2, MapPin, Volume2, Navigation, Check, ChevronRight, ChevronLeft } from 'lucide-vue-next'
+import { Loader2, MapPin, Navigation, ChevronRight } from 'lucide-vue-next'
 import { toast } from 'vue3-toastify'
-import { useGeolocation } from '@vueuse/core'
-import L from 'leaflet'
-import 'leaflet/dist/leaflet.css'
 import HeaderCiudadano from '../components/ciudadano/HeaderCiudadano.vue'
 import NavbarCiudadano from '../components/ciudadano/NavbarCiudadano.vue'
 import CardTipoAlerta from '../components/ciudadano/CardTipoAlerta.vue'
+import PasoDescripcionAlerta from '../components/ciudadano/PasoDescripcionAlerta.vue'
+import PasoEvidenciasAlerta from '../components/ciudadano/PasoEvidenciasAlerta.vue'
+import ModalUbicacionAlerta from '../components/ciudadano/ModalUbicacionAlerta.vue'
 import { crearAlertaController } from '../controllers/crearAlertaController'
 import { setupSpeech } from '../utils/speechHelper'
-import markerIcon from 'leaflet/dist/images/marker-icon.png'
-import markerShadow from 'leaflet/dist/images/marker-shadow.png'
-
-let DefaultIcon = L.icon({
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41]
-})
-L.Marker.prototype.options.icon = DefaultIcon
+import { useEvidenciasFotos } from '../composables/useEvidenciasFotos'
+import { useUbicacionAlerta } from '../composables/useUbicacionAlerta'
 
 const router = useRouter()
 const route = useRoute()
 
-const { coords, error: errorUbicacion } = useGeolocation({
-  enableHighAccuracy: true,
-  maximumAge: 0,
-  timeout: 10000
-})
+const {
+  coords,
+  errorUbicacion,
+  latManual,
+  obtenerLatitudActual,
+  obtenerLongitudActual,
+  establecerCoordenadasManuales,
+  tieneUbicacionValida
+} = useUbicacionAlerta(route.query)
 
-// Control de Pasos (Steps)
+const {
+  archivosFotos,
+  previsualizacionesFotos,
+  fileInputRef,
+  abrirSelectorEvidencia,
+  handleSeleccionarFotos,
+  eliminarFoto,
+  limpiarFotos
+} = useEvidenciasFotos({ toast, maxFotos: 4 })
+
 const currentStep = ref(1)
-
-// Estados reactivos
 const cargando = ref(true)
 const enviando = ref(false)
 const listaTiposReportes = ref([])
@@ -42,49 +45,10 @@ const tipoReporteSeleccionado = ref(null)
 const descripcionAudio = ref('')
 const grabandoVoz = ref(false)
 const datosListos = ref(false)
-
-// Estados para manejo de múltiples fotos de evidencia
-const archivosFotos = ref([])
-const previsualizacionesFotos = ref([])
-const fileInputRef = ref(null)
-
-// Coordenadas manuales o ajustadas por el usuario en el mapa
-const latManual = ref(route.query.lat ? parseFloat(route.query.lat) : null)
-const lngManual = ref(route.query.lng ? parseFloat(route.query.lng) : null)
 const mostrarModalMapa = ref(false)
-const mapContainerMini = ref(null)
-let miniMap = null
-let miniMarker = null
-
-let recognitionInstance = null
-
-// Inicializar helper de voz
-const { iniciarReconocimientoVoz, leerTextoEnVozAlta } = setupSpeech({
-  descripcionAudio,
-  actualizarParametrosURL: (texto) => actualizarParametrosURL({ descripcion: texto }),
-  grabandoVozRef: grabandoVoz,
-  toast
-})
-
-const obtenerLatitudActual = () => {
-  if (latManual.value !== null) return latManual.value
-  if (coords.value.latitude && coords.value.latitude !== Infinity && coords.value.latitude !== 0) {
-    return coords.value.latitude
-  }
-  return route.query.lat ? parseFloat(route.query.lat) : 4.0847
-}
-
-const obtenerLongitudActual = () => {
-  if (lngManual.value !== null) return lngManual.value
-  if (coords.value.longitude && coords.value.longitude !== Infinity && coords.value.longitude !== 0) {
-    return coords.value.longitude
-  }
-  return route.query.lng ? parseFloat(route.query.lng) : -76.1954
-}
 
 const actualizarParametrosURL = (nuevosParametros = {}) => {
   const alertaSeleccionada = listaTiposReportes.value.find(item => item.id === tipoReporteSeleccionado.value)
-
   const lat = obtenerLatitudActual()
   const lng = obtenerLongitudActual()
   const accuracy = coords.value.accuracy ? Math.round(coords.value.accuracy) : (route.query.accuracy || '')
@@ -103,6 +67,13 @@ const actualizarParametrosURL = (nuevosParametros = {}) => {
     }
   })
 }
+
+const { iniciarReconocimientoVoz, iniciarEscucha, detenerEscucha, leerTextoEnVozAlta } = setupSpeech({
+  descripcionAudio,
+  actualizarParametrosURL: (texto) => actualizarParametrosURL({ descripcion: texto }),
+  grabandoVozRef: grabandoVoz,
+  toast
+})
 
 watch(
   () => [coords.value.latitude, coords.value.longitude],
@@ -129,7 +100,9 @@ onMounted(async () => {
       descripcionAudio.value = route.query.descripcion
     }
 
-    recognitionInstance = iniciarReconocimientoVoz()
+    iniciarReconocimientoVoz((texto) => {
+      actualizarParametrosURL({ descripcion: texto })
+    })
   } catch (error) {
     console.error('Error al cargar tipos de reportes:', error)
     toast.error('No se pudieron cargar las categorías de reporte.')
@@ -141,38 +114,18 @@ onMounted(async () => {
   }
 })
 
-const abrirSelectorUbicacion = async () => {
-  mostrarModalMapa.value = true
-  await nextTick()
-
-  const currentLat = obtenerLatitudActual()
-  const currentLng = obtenerLongitudActual()
-
-  if (!miniMap && mapContainerMini.value) {
-    miniMap = L.map(mapContainerMini.value).setView([currentLat, currentLng], 15)
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
-    }).addTo(miniMap)
-
-    miniMarker = L.marker([currentLat, currentLng], { draggable: true }).addTo(miniMap)
-
-    miniMarker.on('dragend', () => {
-      const position = miniMarker.getLatLng()
-      latManual.value = position.lat
-      lngManual.value = position.lng
-    })
-
-    miniMap.on('click', (event) => {
-      const { lat, lng } = event.latlng
-      miniMarker.setLatLng([lat, lng])
-      latManual.value = lat
-      lngManual.value = lng
-    })
-  } else if (miniMap) {
-    miniMap.setView([currentLat, currentLng], 15)
-    miniMarker.setLatLng([currentLat, currentLng])
-    miniMap.invalidateSize()
+onBeforeUnmount(() => {
+  if (grabandoVoz.value) {
+    detenerEscucha()
   }
+})
+
+const abrirSelectorUbicacion = () => {
+  mostrarModalMapa.value = true
+}
+
+const handleCambioCoordenadasMapa = ({ lat, lng }) => {
+  establecerCoordenadasManuales(lat, lng)
 }
 
 const confirmarUbicacionManual = () => {
@@ -186,35 +139,35 @@ const seleccionarTipo = (id) => {
   actualizarParametrosURL({ tipo_id: id })
 }
 
-const handleInputTexto = (e) => {
-  descripcionAudio.value = e.target.value
-  actualizarParametrosURL({ descripcion: e.target.value })
+const handleActualizacionDescripcion = (nuevoTexto) => {
+  descripcionAudio.value = nuevoTexto
+  actualizarParametrosURL({ descripcion: nuevoTexto })
 }
 
 const toggleGrabacionVoz = () => {
-  if (!recognitionInstance) {
-    toast.warning('El dictado por voz no está disponible.')
+  if (grabandoVoz.value) {
+    detenerEscucha()
+    actualizarParametrosURL({ descripcion: descripcionAudio.value })
     return
   }
 
-  if (grabandoVoz.value) {
-    recognitionInstance.stop()
+  grabandoVoz.value = true
+  const iniciado = iniciarEscucha((texto) => {
+    actualizarParametrosURL({ descripcion: texto })
+  })
+
+  if (!iniciado) {
     grabandoVoz.value = false
   } else {
-    try {
-      recognitionInstance.start()
-      grabandoVoz.value = true
-      toast.info('Escuchando... Habla ahora.', { position: 'top-center' })
-    } catch (e) {
-      console.error(e)
-      grabandoVoz.value = false
-      toast.info('Escribe tu reporte en el campo de texto.')
-    }
+    toast.info('Habla ahora. Pulsa "Detener y enviar" cuando termines.', { position: 'top-center' })
   }
 }
 
-// Navegación entre pasos
 const siguientePaso = () => {
+  if (grabandoVoz.value) {
+    detenerEscucha()
+  }
+
   if (currentStep.value === 1) {
     if (!tipoReporteSeleccionado.value) {
       toast.warning('Por favor selecciona un tipo de alerta.', { position: 'top-center' })
@@ -231,57 +184,23 @@ const siguientePaso = () => {
 }
 
 const pasoAnterior = () => {
+  if (grabandoVoz.value) {
+    detenerEscucha()
+  }
   if (currentStep.value > 1) {
     currentStep.value--
   }
 }
 
-// Funciones para manejar selección y previsualización de imágenes
-const abrirSelectorEvidencia = () => {
-  if (fileInputRef.value) {
-    fileInputRef.value.click()
-  }
-}
-
-const handleSeleccionarFotos = (event) => {
-  const files = Array.from(event.target.files)
-  if (!files.length) return
-
-  if (archivosFotos.value.length + files.length > 4) {
-    toast.warning('Puedes adjuntar un máximo de 4 fotos por reporte.', { position: 'top-center' })
-    return
-  }
-
-  files.forEach(file => {
-    if (!file.type.startsWith('image/')) {
-      toast.error(`El archivo ${file.name} no es una imagen válida.`)
-      return
-    }
-    archivosFotos.value.push(file)
-    const previewUrl = URL.createObjectURL(file)
-    previsualizacionesFotos.value.push(previewUrl)
-  })
-
-  event.target.value = ''
-}
-
-const eliminarFoto = (index) => {
-  URL.revokeObjectURL(previsualizacionesFotos.value[index])
-  previsualizacionesFotos.value.splice(index, 1)
-  archivosFotos.value.splice(index, 1)
-}
-
 const enviarReporte = async () => {
+  if (grabandoVoz.value) {
+    detenerEscucha()
+  }
+
   const latitud = obtenerLatitudActual()
   const longitud = obtenerLongitudActual()
 
-  const LAT_DEFECTO = 4.0847
-  const LNG_DEFECTO = -76.1954
-
-  const usaCoordenadasPorDefecto = (latManual.value === null && (coords.value.latitude === Infinity || !coords.value.latitude)) &&
-    (latitud === LAT_DEFECTO && longitud === LNG_DEFECTO)
-
-  if (!latitud || !longitud || latitud === Infinity || usaCoordenadasPorDefecto) {
+  if (!tieneUbicacionValida(latitud, longitud)) {
     toast.warning('Por favor define tu ubicación exacta en el mapa antes de enviar.', { position: 'top-center' })
     abrirSelectorUbicacion()
     return
@@ -299,6 +218,7 @@ const enviarReporte = async () => {
       longitud
     }, archivosFotos.value)
 
+    limpiarFotos()
     toast.success('¡Reporte registrado exitosamente!', { position: 'top-center' })
 
     router.push({
@@ -325,6 +245,9 @@ const enviarReporte = async () => {
 }
 
 const cancelarReporte = () => {
+  if (grabandoVoz.value) {
+    detenerEscucha()
+  }
   router.push('/homeCiudadano')
 }
 </script>
@@ -378,6 +301,7 @@ const cancelarReporte = () => {
 
           <div class="pt-2">
             <button
+              type="button"
               @click="siguientePaso"
               class="w-full bg-gecap-red hover:bg-gecap-red/80 text-white font-black py-3 px-6 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all cursor-pointer uppercase tracking-wider text-base"
             >
@@ -388,147 +312,31 @@ const cancelarReporte = () => {
         </div>
 
         <!-- PASO 2: DESCRIPCIÓN Y AUDIO -->
-        <div v-if="currentStep === 2" class="space-y-4">
-          <div class="text-center">
-            <h2 class="text-base sm:text-lg font-black tracking-tight text-slate-900 uppercase">
-              DESCRIPCIÓN DEL REPORTE
-            </h2>
-            <p class="text-xs text-slate-500 font-medium mt-0.5">Escribe detalles o usa el dictado por voz</p>
-          </div>
-
-          <div class="pt-1">
-            <button
-              type="button"
-              @click="toggleGrabacionVoz"
-              :class="[
-                'flex items-center mb-2 px-3 py-2 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer w-full justify-center gap-2',
-                grabandoVoz
-                  ? 'bg-gecap-darkblue/70 text-white animate-pulse'
-                  : 'bg-gecap-darkblue text-white hover:bg-gecap-darkblue/90'
-              ]"
-            >
-              <Mic v-if="!grabandoVoz" class="w-4 h-4 text-white" />
-              <MicOff v-else class="w-4 h-4 text-white" />
-              {{ grabandoVoz ? ' Escuchando... Habla ahora' : ' Dictar por voz descripción' }}
-            </button>
-
-            <div class="space-y-2.5 mt-2">
-              <div class="flex items-center justify-between mt-1">
-                <span class="text-[12px] text-slate-400 font-medium">Escucha tu reporte antes de continuar:</span>
-                <button
-                  type="button"
-                  @click="leerTextoEnVozAlta(descripcionAudio)"
-                  class="flex items-center gap-1 px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md text-[11px] font-bold transition-colors cursor-pointer"
-                >
-                  <Volume2 class="w-4 h-4 text-gecap-darkblue" />
-                  Reproducir audio
-                </button>
-              </div>
-
-              <div class="relative">
-                <textarea
-                  :value="descripcionAudio"
-                  @input="handleInputTexto"
-                  rows="4"
-                  placeholder='Ej: "Dos sujetos sospechosos en moto negra merodeando..."'
-                  class="w-full p-3 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-red-600 focus:outline-none resize-none placeholder:text-slate-400 font-medium"
-                ></textarea>
-              </div>
-            </div>
-          </div>
-
-          <div class="flex gap-2 pt-4">
-            <button
-              @click="pasoAnterior"
-              class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-black py-3 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer uppercase text-xs"
-            >
-              <ChevronLeft class="w-4 h-4" />
-              Atrás
-            </button>
-            <button
-              @click="siguientePaso"
-              class="w-2/3 bg-gecap-red hover:bg-gecap-red/80 text-white font-black py-3 rounded-xl shadow-lg flex items-center justify-center gap-1 transition-all cursor-pointer uppercase text-xs"
-            >
-              Siguiente
-              <ChevronRight class="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <PasoDescripcionAlerta
+          v-if="currentStep === 2"
+          :descripcion="descripcionAudio"
+          :grabando-voz="grabandoVoz"
+          @update:descripcion="handleActualizacionDescripcion"
+          @toggle-voz="toggleGrabacionVoz"
+          @reproducir-audio="leerTextoEnVozAlta(descripcionAudio)"
+          @anterior="pasoAnterior"
+          @siguiente="siguientePaso"
+        />
 
         <!-- PASO 3: EVIDENCIAS Y ENVÍO -->
-        <div v-if="currentStep === 3" class="space-y-4">
-          <div class="text-center">
-            <h2 class="text-base sm:text-lg font-black tracking-tight text-slate-900 uppercase">
-              AGREGAR EVIDENCIAS (FOTOS)
-            </h2>
-            <p class="text-xs text-slate-500 font-medium mt-0.5">Puedes adjuntar hasta 4 fotografías opcionales</p>
-          </div>
-
-          <div class="space-y-3">
-            <!-- Input file oculto -->
-            <input
-              ref="fileInputRef"
-              type="file"
-              accept="image/*"
-              multiple
-              class="hidden"
-              @change="handleSeleccionarFotos"
-            />
-
-            <!-- BOTÓN DE EVIDENCIA -->
-            <div
-              @click="abrirSelectorEvidencia"
-              class="flex items-center justify-between w-full p-3 bg-gecap-darkblue rounded-2xl shadow-sm border border-slate-100 hover:border-slate-300 transition-all cursor-pointer select-none"
-            >
-              <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-inner flex-shrink-0">
-                  <Video class="w-6 h-6" />
-                </div>
-                <div class="flex flex-col">
-                  <span class="text-sm font-black tracking-wide text-white uppercase">
-                    Tomar o Elegir Fotos {{ archivosFotos.length > 0 ? `(${archivosFotos.length}/4)` : '' }}
-                  </span>
-                  <span class="text-[10px] font-medium text-white/80 leading-tight mt-0.5">
-                    Adjunta pruebas para las autoridades.
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Previsualización de fotos -->
-            <div v-if="previsualizacionesFotos.length > 0" class="grid grid-cols-4 gap-2 pt-1">
-              <div v-for="(img, idx) in previsualizacionesFotos" :key="idx" class="relative aspect-square rounded-xl overflow-hidden border-2 border-slate-300 shadow-sm">
-                <img :src="img" class="w-full h-full object-cover" />
-                <button
-                  type="button"
-                  @click.stop="eliminarFoto(idx)"
-                  class="absolute top-1 right-1 bg-slate-900/80 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold hover:bg-red-600 transition-colors cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="flex gap-2 pt-4">
-            <button
-              @click="pasoAnterior"
-              class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-black py-3 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer uppercase text-xs"
-            >
-              <ChevronLeft class="w-4 h-4" />
-              Atrás
-            </button>
-            <button
-              @click="enviarReporte"
-              :disabled="enviando"
-              class="w-2/3 bg-gecap-red hover:bg-gecap-red/80 text-white font-black py-3 rounded-xl shadow-lg flex items-center justify-center gap-1 transition-all cursor-pointer uppercase text-xs"
-            >
-              <Loader2 v-if="enviando" class="w-4 h-4 animate-spin text-white" />
-              <Send v-else class="w-4 h-4 text-white" />
-              {{ enviando ? 'Enviando...' : 'Enviar Reporte' }}
-            </button>
-          </div>
-        </div>
+        <PasoEvidenciasAlerta
+          v-if="currentStep === 3"
+          v-model:file-input-ref="fileInputRef"
+          :archivos-fotos="archivosFotos"
+          :previsualizaciones-fotos="previsualizacionesFotos"
+          :enviando="enviando"
+          :max-fotos="4"
+          @abrir-selector="abrirSelectorEvidencia"
+          @seleccionar-fotos="handleSeleccionarFotos"
+          @eliminar-foto="eliminarFoto"
+          @anterior="pasoAnterior"
+          @enviar="enviarReporte"
+        />
 
       </main>
 
@@ -556,34 +364,13 @@ const cancelarReporte = () => {
       </div>
 
       <!-- Modal Mapa -->
-      <div v-if="mostrarModalMapa" class="absolute inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex flex-col justify-end sm:justify-center p-0 sm:p-4">
-        <div class="bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden flex flex-col h-[450px]">
-
-          <div class="p-3 bg-slate-900 text-white flex items-center justify-between">
-            <div>
-              <h3 class="text-base font-black uppercase tracking-wider">Ajustar Ubicación del Incidente</h3>
-              <p class="text-[10px] text-slate-400">Mueve el mapa o arrastra el marcador rojo al lugar exacto</p>
-            </div>
-            <button @click="mostrarModalMapa = false" class="text-slate-400 hover:text-white font-bold text-base p-1">✕</button>
-          </div>
-
-          <div ref="mapContainerMini" class="flex-1 w-full z-10"></div>
-
-          <div class="p-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-            <span class="text-[10px] text-slate-500 font-mono">
-              Lat: {{ obtenerLatitudActual().toFixed(4) }}, Lng: {{ obtenerLongitudActual().toFixed(4) }}
-            </span>
-            <button
-              @click="confirmarUbicacionManual"
-              class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-base font-black uppercase tracking-wider flex items-center gap-1.5 shadow cursor-pointer"
-            >
-              <Check class="w-4 h-4" />
-              Confirmar Ubicación
-            </button>
-          </div>
-
-        </div>
-      </div>
+      <ModalUbicacionAlerta
+        v-model="mostrarModalMapa"
+        :latitud="obtenerLatitudActual()"
+        :longitud="obtenerLongitudActual()"
+        @cambio-coordenadas="handleCambioCoordenadasMapa"
+        @confirmar="confirmarUbicacionManual"
+      />
 
       <NavbarCiudadano />
 
