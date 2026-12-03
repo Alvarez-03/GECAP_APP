@@ -77,18 +77,11 @@ const ejecutarCierreSesion = async () => {
 <template>
   <header class="bg-gecap-darkblue text-white py-3 px-4 flex items-center justify-between shadow-md shrink-0">
     <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-full bg-slate-900 p-0.5 flex items-center justify-center overflow-hidden">
-        <img 
-          src="/LOGO_GECAP.png" 
-          alt="Escudo GECAP" 
-          class="w-full h-full object-contain"
-        />
-      </div>
-      <span class="text-base font-black tracking-wider uppercase">GECAP</span>
+      <span class="text-base font-bold tracking-wider uppercase">GECAP</span>
     </div>
     
     <div class="flex items-center gap-3">
-      <button @click="solicitarCierreSesion" class="text-gecap-red font-extrabold hover:text-white transition-colors cursor-pointer flex items-center gap-1" title="Cerrar Sesión">
+      <button @click="solicitarCierreSesion" class="text-gecap-white font-extrabold hover:text-gecap-red/70 transition-colors cursor-pointer flex items-center gap-1" title="Cerrar Sesión">
         <LogOut class="w-6 h-6" />
         <span>Salir</span>
       </button>

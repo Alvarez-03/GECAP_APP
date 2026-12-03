@@ -30,7 +30,7 @@ const activarEmergencia = () => router.push('/crearReporte')
         @click="irAInicio" 
         :class="[
           'flex flex-col items-center gap-1 cursor-pointer transition-colors',
-          esActiva('/homeCiudadano') ? 'text-red-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
+          esActiva('/homeCiudadano') ? 'text-amber-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
         ]"
       >
         <Home class="w-5 h-5" />
@@ -42,7 +42,7 @@ const activarEmergencia = () => router.push('/crearReporte')
         @click="irAMapa" 
         :class="[
           'flex flex-col items-center gap-1 cursor-pointer transition-colors',
-          esActiva('/mapa') ? 'text-red-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
+          esActiva('/mapa') ? 'text-amber-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
         ]"
       >
         <Map class="w-5 h-5" />
@@ -60,7 +60,7 @@ const activarEmergencia = () => router.push('/crearReporte')
         @click="irAHistorial" 
         :class="[
           'flex flex-col items-center gap-1 cursor-pointer transition-colors',
-          esActiva('/historial') ? 'text-red-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
+          esActiva('/historial') ? 'text-amber-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
         ]"
       >
         <FileText class="w-5 h-5" />
@@ -72,7 +72,7 @@ const activarEmergencia = () => router.push('/crearReporte')
         @click="irAPerfil" 
         :class="[
           'flex flex-col items-center gap-1 cursor-pointer transition-colors',
-          esActiva('/perfil') ? 'text-red-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
+          esActiva('/perfil') ? 'text-amber-500 hover:text-red-400' : 'text-slate-400 hover:text-white'
         ]"
       >
         <User class="w-5 h-5" />
