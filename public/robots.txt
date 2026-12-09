@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Allow: /registro
+Allow: /login
+
+Disallow: /policia/
+Disallow: /homeCiudadano
+Disallow: /crearReporte
+Disallow: /reporteConfirmado
+Disallow: /historial
+Disallow: /perfil
+Disallow: /mapa
+Disallow: /olvidar-password
+Disallow: /restablecer-password
+
+Sitemap: https://gecap.vercel.app/sitemap.xml
