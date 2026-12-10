@@ -16,6 +16,8 @@ const router = useRouter()
 const mapContainer = ref(null)
 let map = null
 
+const UN_DIA_MS = 24 * 60 * 60 * 1000
+
 const bases = ref([])
 const barrios = ref([])
 const alertas = ref([])
@@ -33,6 +35,22 @@ let marcadoresAlertasMap = {}
 let capaBarriosGroup = null
 let canalAlertas = null
 let yaEnfocoCuadrante = false
+
+// Validar que la alerta no supere 1 día (24 horas) desde su creación
+const esAlertaVigente = (alerta) => {
+  if (!alerta?.created_at) return false
+  const normalizada = String(alerta.created_at).includes('T')
+    ? alerta.created_at
+    : String(alerta.created_at).replace(' ', 'T')
+  const fechaCreacion = new Date(normalizada).getTime()
+  if (Number.isNaN(fechaCreacion)) return false
+  return Date.now() - fechaCreacion <= UN_DIA_MS
+}
+
+// Validar si una alerta está exactamente en estado PENDIENTE
+const esEstadoPendiente = (alerta) => {
+  return (alerta?.estado_actual || '').trim().toUpperCase() === 'PENDIENTE'
+}
 
 // Información del cuadrante asignado al operador para la leyenda
 const infoCuadranteOperador = computed(() => {
@@ -64,10 +82,12 @@ const obtenerJurisdiccionOperador = () => {
   }
 }
 
-// Validar si una alerta pertenece al cuadrante o estación del operador
+// Validar si una alerta pertenece al cuadrante o estación del operador y tiene menos de 1 día
 const perteneceAlOperador = (alerta) => {
+  if (!esAlertaVigente(alerta)) return false
+
   const { idCuadrante, idEstacion } = obtenerJurisdiccionOperador()
-  
+
   // Si el operador no tiene ninguno asignado en el storage, no mostrar alertas por seguridad
   if (!idCuadrante && !idEstacion) return false
 
@@ -85,7 +105,7 @@ const perteneceAlOperador = (alerta) => {
 
 const solicitarPermisoNotificaciones = () => {
   if ('Notification' in window && Notification.permission === 'default') {
-    Notification.requestPermission()
+    Notification.requestPermission().catch(() => {})
   }
 }
 
@@ -95,13 +115,13 @@ const mostrarNotificacionNativa = (alerta) => {
     const opciones = {
       body: `Tipo: ${alerta.tipo_alerta || 'Emergencia'}\nDescripción: ${alerta.descripcion || 'Sin detalle'}`,
       icon: '/shield-icon.png',
-      tag: alerta.id
+      tag: String(alerta.id)
     }
 
     const notificacion = new Notification(titulo, opciones)
     notificacion.onclick = () => {
       window.focus()
-      centrarEnElemento(alerta)
+      centrarEnAlerta(alerta)
       notificacion.close()
     }
   }
@@ -110,9 +130,12 @@ const mostrarNotificacionNativa = (alerta) => {
 const reproducirVozAlerta = (alerta) => {
   try {
     if (!('speechSynthesis' in window)) return
-    window.speechSynthesis.cancel()
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel()
+    }
 
-    const textoMensaje = `Atención. Nueva alerta recibida. Código ${alerta}`
+    const codigo = alerta?.codigo_seguimiento || alerta?.tipo_alerta || 'sin código'
+    const textoMensaje = `Atención. Nueva alerta recibida. Código ${codigo}`
     const utterance = new SpeechSynthesisUtterance(textoMensaje)
     utterance.lang = 'es-CO'
     utterance.rate = 1.0
@@ -133,7 +156,7 @@ const mostrarToastAlerta = (alerta) => {
     closeOnClick: true,
     pauseOnHover: true,
     onClick: () => {
-      centrarEnElemento(alerta)
+      centrarEnAlerta(alerta)
     }
   })
 }
@@ -153,8 +176,13 @@ const cargarDatos = async () => {
   barrios.value = (dataBarrios || []).filter(
     (b) => idCuadrante && String(b.cuadrante_id) === idCuadrante
   )
-  // Doble validación en cliente por seguridad
+  // Doble validación en cliente por jurisdicción y vigencia (<= 24h)
   alertas.value = (resAlertas.alertas || []).filter(perteneceAlOperador)
+
+  if (alertaActiva.value) {
+    const actualizada = alertas.value.find((a) => String(a.id) === String(alertaActiva.value.id))
+    alertaActiva.value = actualizada || null
+  }
 
   idsSeleccionados.value = bases.value.map((b) => b.id)
 
@@ -174,7 +202,7 @@ const cargarDatos = async () => {
 }
 
 watch(
-  () => [idsSeleccionados.value, alertasSeleccionadas.value],
+  () => [idsSeleccionados.value, alertasSeleccionadas.value, alertas.value],
   () => {
     actualizarMapa()
   },
@@ -262,26 +290,26 @@ const actualizarMapa = () => {
     }
   })
 
-  // 2. Marcadores de Alertas (filtradas por jurisdicción)
+  // 2. Marcadores de Alertas (recreados para reflejar cambios de estado, color y parpadeo al instante)
   const idsAlertasSeleccionadasStr = alertasSeleccionadas.value.map(String)
 
   Object.keys(marcadoresAlertasMap).forEach((id) => {
-    if (!idsAlertasSeleccionadasStr.includes(String(id))) {
-      map.removeLayer(marcadoresAlertasMap[id])
-      delete marcadoresAlertasMap[id]
-    }
+    map.removeLayer(marcadoresAlertasMap[id])
+    delete marcadoresAlertasMap[id]
   })
 
   alertas.value.forEach((alerta) => {
+    if (!esAlertaVigente(alerta)) return
+
     const alertaIdStr = String(alerta.id)
-    if (idsAlertasSeleccionadasStr.includes(alertaIdStr) && !marcadoresAlertasMap[alerta.id]) {
+    if (idsAlertasSeleccionadasStr.includes(alertaIdStr)) {
       const lat = parseFloat(alerta.latitud)
       const lng = parseFloat(alerta.longitud)
 
       if (!isNaN(lat) && !isNaN(lng)) {
         const codigoTipo = (alerta.tipo_alerta || '10-00').slice(0, 5)
-        const estadoUpper = (alerta.estado_actual || 'PENDIENTE').toUpperCase()
-        const esPendiente = estadoUpper === 'PENDIENTE'
+        const estadoUpper = (alerta.estado_actual || '').trim().toUpperCase()
+        const esPendiente = esEstadoPendiente(alerta)
 
         let colorPin = 'border-amber-500 text-amber-400' // 5.14 - DESPLAZANDOSE
         if (esPendiente) colorPin = 'border-red-500 text-red-400'
@@ -318,12 +346,22 @@ const actualizarMapa = () => {
   })
 }
 
-const centrarEnElemento = (item) => {
-  const lat = parseFloat(item.latitud ?? item.lat)
-  const lng = parseFloat(item.longitud ?? item.lng)
+// Solo desplaza el mapa hacia la estación/CAI sin abrir modales ni popups de alerta
+const centrarEnEstacion = (base) => {
+  const lat = parseFloat(base?.latitud ?? base?.lat)
+  const lng = parseFloat(base?.longitud ?? base?.lng)
+  if (map && !isNaN(lat) && !isNaN(lng)) {
+    alertaActiva.value = null
+    map.flyTo([lat, lng], 16, { duration: 1.2 })
+  }
+}
+
+const centrarEnAlerta = (alerta) => {
+  const lat = parseFloat(alerta?.latitud ?? alerta?.lat)
+  const lng = parseFloat(alerta?.longitud ?? alerta?.lng)
   if (map && !isNaN(lat) && !isNaN(lng)) {
     map.flyTo([lat, lng], 16, { duration: 1.2 })
-    alertaActiva.value = item
+    alertaActiva.value = alerta
   }
 }
 
@@ -331,12 +369,17 @@ const handleActualizarEstado = async ({ id, nuevoEstado }) => {
   const resultado = await reportesService.actualizarEstadoAlerta(id, nuevoEstado)
 
   if (resultado.success) {
+    // Actualización reactiva inmediata en memoria antes de sincronizar con BD
+    alertas.value = alertas.value.map((a) =>
+      String(a.id) === String(id) ? { ...a, estado_actual: nuevoEstado } : a
+    )
+    if (alertaActiva.value && String(alertaActiva.value.id) === String(id)) {
+      alertaActiva.value = { ...alertaActiva.value, estado_actual: nuevoEstado }
+    }
+    actualizarMapa()
+
     toast.success(`Estado actualizado a: ${nuevoEstado}`)
     await cargarDatos()
-    if (alertaActiva.value && String(alertaActiva.value.id) === String(id)) {
-      const actualizada = alertas.value.find((a) => String(a.id) === String(id))
-      if (actualizada) alertaActiva.value = actualizada
-    }
   } else {
     toast.error('No se pudo actualizar el estado en la base de datos.')
   }
@@ -367,7 +410,7 @@ onMounted(async () => {
 
   await cargarDatos()
 
-  // ESCUCHA EN TIEMPO REAL FILTRADA POR JURISDICCIÓN DEL OPERADOR
+  // ESCUCHA EN TIEMPO REAL FILTRADA POR JURISDICCIÓN DEL OPERADOR Y VIGENCIA <= 24H
   canalAlertas = supabase
     .channel('cambios-alertas-operador')
     .on(
@@ -375,20 +418,19 @@ onMounted(async () => {
       { event: 'INSERT', schema: 'public', table: 'alertas' },
       async (payload) => {
         const nuevaAlerta = payload.new
-        // Ignorar alertas que no correspondan al cuadrante o estación del operador
+        // Ignorar alertas que no correspondan al cuadrante/estación o superen 1 día
         if (!perteneceAlOperador(nuevaAlerta)) return
 
-        await cargarDatos()
         mostrarToastAlerta(nuevaAlerta)
-        reproducirVozAlerta(nuevaAlerta.tipo_alerta)
+        reproducirVozAlerta(nuevaAlerta)
         mostrarNotificacionNativa(nuevaAlerta)
+        await cargarDatos()
       }
     )
     .on(
       'postgres_changes',
       { event: 'UPDATE', schema: 'public', table: 'alertas' },
       async (payload) => {
-        // Recargar si la alerta actualizada pertenece al operador o ya estaba en su mapa
         const afectaOperador =
           perteneceAlOperador(payload.new) ||
           alertas.value.some((a) => String(a.id) === String(payload.new?.id))
@@ -422,8 +464,8 @@ const handleBack = async () => {
       v-model:idsSeleccionados="idsSeleccionados"
       v-model:alertasSeleccionadas="alertasSeleccionadas"
       @Back="handleBack"
-      @centrar="centrarEnElemento"
-      @centrarAlerta="centrarEnElemento"
+      @centrar="centrarEnEstacion"
+      @centrarAlerta="centrarEnAlerta"
       @recargar="cargarDatos"
     />
 
