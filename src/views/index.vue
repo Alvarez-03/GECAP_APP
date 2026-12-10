@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ShieldCheck,
@@ -16,12 +16,23 @@ import {
   User,
   LogOut,
   CheckCircle2,
-  Clock
+  Clock,
+  Download,
+  Share,
+  X
 } from 'lucide-vue-next'
 
 const router = useRouter()
 const mostrarAvisoEmergencia = ref(false)
 const capturaActiva = ref('sos')
+
+// Estado PWA
+const deferredPrompt = ref(null)
+const puedeInstalarNativo = ref(false)
+const yaInstalada = ref(false)
+const esIos = ref(false)
+const mostrarGuiaInstalacion = ref(false)
+const mensajeEstadoPwa = ref('')
 
 // Puedes reemplazar `imagenSrc` con la ruta de tus capturas mejoradas en /public o assets (ej. '/caps/sos.png')
 const capturasApp = [
@@ -48,6 +59,64 @@ const capturasApp = [
   }
 ]
 
+const detectarModoStandalone = () => {
+  const matchMediaStandalone = window.matchMedia('(display-mode: standalone)').matches
+  const navigatorStandalone = window.navigator.standalone === true
+  yaInstalada.value = matchMediaStandalone || navigatorStandalone
+}
+
+const detectarIos = () => {
+  const ua = window.navigator.userAgent.toLowerCase()
+  esIos.value = /iphone|ipad|ipod/.test(ua) && !window.MSStream
+}
+
+const onBeforeInstallPrompt = (e) => {
+  e.preventDefault()
+  deferredPrompt.value = e
+  puedeInstalarNativo.value = true
+  mensajeEstadoPwa.value = ''
+}
+
+const onAppInstalled = () => {
+  yaInstalada.value = true
+  puedeInstalarNativo.value = false
+  deferredPrompt.value = null
+  mostrarGuiaInstalacion.value = false
+  mensajeEstadoPwa.value = ''
+}
+
+const manejarInstalacionPwa = async () => {
+  if (yaInstalada.value) return
+
+  if (deferredPrompt.value) {
+    deferredPrompt.value.prompt()
+    const { outcome } = await deferredPrompt.value.userChoice
+    if (outcome === 'accepted') {
+      puedeInstalarNativo.value = false
+      mostrarGuiaInstalacion.value = false
+    } else {
+      mensajeEstadoPwa.value = 'Instalación cancelada. Puedes volver a intentarlo cuando quieras.'
+    }
+    deferredPrompt.value = null
+    return
+  }
+
+  // Si aún no hay evento nativo (por ejemplo en dev, iOS o navegador sin prompt automático), muestra la guía
+  mostrarGuiaInstalacion.value = !mostrarGuiaInstalacion.value
+}
+
+onMounted(() => {
+  detectarModoStandalone()
+  detectarIos()
+  window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+  window.addEventListener('appinstalled', onAppInstalled)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+  window.removeEventListener('appinstalled', onAppInstalled)
+})
+
 const irAlRegistro = () => {
   router.push('/registro')
 }
@@ -68,7 +137,7 @@ const manejarIntentoEmergencia = () => {
 <template>
   <!-- Contenedor con scroll propio estilizado con Tailwind CSS -->
   <div
-    class="h-dvh w-full overflow-y-auto overflow-x-hidden bg-slate-100 text-slate-800 font-sans flex flex-col [scrollbar-width:thin] [scrollbar-color:#1e3a8a_#e2e8f0] [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-track]:bg-slate-200 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gecap-darkblue [&::-webkit-scrollbar-thumb]:border-2 [&::-webkit-scrollbar-thumb]:border-slate-200 hover:[&::-webkit-scrollbar-thumb]:bg-amber-500"
+    class="h-dvh w-full overflow-y-auto overflow-x-hidden bg-slate-100 text-slate-800 font-sans flex flex-col [scrollbar-width:thin] [scrollbar-color:#1e3a8a_#e2e8f0] [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar]:track-slate-200 [&::-webkit-scrollbar]:thumb-rounded-full [&::-webkit-scrollbar]:bg-gecap-darkblue [&::-webkit-scrollbar]:border-2 [&::-webkit-scrollbar]:border-slate-200 hover:[&::-webkit-scrollbar]:bg-amber-500"
   >
 
     <!-- ================================================= -->
@@ -126,8 +195,62 @@ const manejarIntentoEmergencia = () => {
               Envía alertas de emergencia con ubicación GPS, consulta el estado de tus reportes y mantén comunicación ágil con las autoridades.
             </p>
 
+            <!-- Botón de instalación PWA -->
+            <div class="w-full sm:w-auto pt-1 space-y-2 relative z-20">
+              <div
+                v-if="yaInstalada"
+                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold"
+              >
+                <CheckCircle2 class="w-4 h-4 shrink-0" />
+                <span>GECAP ya está instalada en tu dispositivo</span>
+              </div>
+
+              <button
+                v-else
+                type="button"
+                @click="manejarInstalacionPwa"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/25 text-white text-xs sm:text-sm font-bold backdrop-blur-xs transition cursor-pointer"
+              >
+                <Share v-if="esIos && !puedeInstalarNativo" class="w-4 h-4 text-amber-300 shrink-0" />
+                <Download v-else class="w-4 h-4 text-amber-300 shrink-0" />
+                <span>{{ esIos && !puedeInstalarNativo ? 'Instalar GECAP en iPhone' : 'Instalar App GECAP' }}</span>
+              </button>
+
+              <p v-if="mensajeEstadoPwa" class="text-[11px] text-amber-200">
+                {{ mensajeEstadoPwa }}
+              </p>
+
+              <!-- Guía cuando aún no hay evento nativo o en iOS -->
+              <div
+                v-if="mostrarGuiaInstalacion && !yaInstalada"
+                class="w-full sm:w-96 p-3.5 rounded-2xl bg-slate-900/95 border border-white/15 text-left text-xs text-slate-200 shadow-2xl space-y-1.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-amber-300">Cómo instalar GECAP</span>
+                  <button
+                    type="button"
+                    @click="mostrarGuiaInstalacion = false"
+                    class="text-slate-400 hover:text-white cursor-pointer"
+                    aria-label="Cerrar guía de instalación"
+                  >
+                    <X class="w-4 h-4" />
+                  </button>
+                </div>
+
+                <p v-if="esIos" class="text-[11px] text-slate-300 leading-relaxed">
+                  En Safari, toca el botón <strong class="text-white">Compartir</strong> y elige
+                  <strong class="text-white">“Agregar a inicio”</strong>.
+                </p>
+                <p v-else class="text-[11px] text-slate-300 leading-relaxed">
+                  Si el cuadro no se abre automáticamente, abre el menú del navegador (
+                  <strong class="text-white">⋮</strong> o barra de direcciones) y selecciona
+                  <strong class="text-white">“Instalar aplicación”</strong> o <strong class="text-white">“Agregar a pantalla principal”</strong>. Asegúrate de estar en HTTPS o en <code class="text-amber-200">npm run preview</code> con el Service Worker activo.
+                </p>
+              </div>
+            </div>
+
             <!-- Botones principales -->
-            <div class="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+            <div class="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
               <button
                 type="button"
                 @click="irAlRegistro"
