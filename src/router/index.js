@@ -21,6 +21,7 @@ import GestionCiudadanosView from '../views/GestionCiudadanosView.vue'
 import GestionAlertasOperador from '../views/GestionAlertasOperador.vue'
 import GestionCuadrantesView from '../views/GestionCuadrantesView.vue'
 import MetricsView from '../views/MetricsView.vue'
+import MapaCalorAlertas from '../components/policia/MapaCalorAlertas.vue'
 
 const routes = [
   {
@@ -110,6 +111,15 @@ const routes = [
     name: 'MenuPrincipal-policia',
     component: DashboardOperadorView,
     meta: { requiresAuth: true, requiresOperator: true }
+  },{
+    path: '/policia/mapaCalor',
+    name: 'PoliciaMapaCalor',
+    component: MapaCalorAlertas,
+    meta: {
+      requiresAuth: true,
+      requiresOperator: true,
+      allowedRoles: PERMISOS_POR_MODULO.mapaCalor
+    }
   },
   {
     path: '/policia/operadores',

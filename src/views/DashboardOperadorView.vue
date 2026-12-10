@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { MapPin, ShieldAlert, BarChart3, Users, UserCog, Radio, ArrowRight, LogOut } from 'lucide-vue-next'
+import { MapPin, ShieldAlert, BarChart3, Users, UserCog, Radio, ArrowRight, LogOut, Flame } from 'lucide-vue-next'
 import { cerrarSesionOperador } from '../services/authService'
 import {
   PERMISOS_POR_MODULO,
@@ -30,6 +30,17 @@ const todasLasFunciones = [
     disponible: true,
     colorAnimation: 'group-hover:via-red-500',
     rolesPermitidos: PERMISOS_POR_MODULO.mapa
+  },
+  {
+    id: 'mapaCalor',
+    titulo: 'Mapa de Calor',
+    descripcion: 'Concentración de alertas, densidad térmica y reportes por zona en Tuluá.',
+    icono: Flame,
+    colorBadge: 'bg-orange-600/10 text-orange-500 border-orange-600/30',
+    ruta: '/policia/mapaCalor',
+    disponible: true,
+    colorAnimation: 'group-hover:via-orange-600',
+    rolesPermitidos: PERMISOS_POR_MODULO.mapaCalor
   },
   {
     id: 'despacho',

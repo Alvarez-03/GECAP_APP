@@ -6,6 +6,7 @@ export const ROLES_SISTEMA = {
   
   export const PERMISOS_POR_MODULO = {
     mapa: ['OPERADOR', 'SUPERVISOR', 'ADMIN'],
+    mapaCalor: ['OPERADOR', 'SUPERVISOR', 'ADMIN'],
     despacho: ['OPERADOR', 'SUPERVISOR', 'ADMIN'],
     cuadrantes: ['SUPERVISOR', 'ADMIN'],
     estadisticas: ['SUPERVISOR', 'ADMIN'],
