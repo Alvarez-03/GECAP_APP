@@ -1,5 +1,11 @@
 import { supabase } from './supabase'
 
+const UN_DIA_MS = 24 * 60 * 60 * 1000
+
+const obtenerLimite24HorasISO = () => {
+  return new Date(Date.now() - UN_DIA_MS).toISOString()
+}
+
 export const reportesService = {
   async obtenerHistorialReportes(usuarioId) {
     try {
@@ -32,6 +38,8 @@ export const reportesService = {
 
   async obtenerTodasLasAlertas() {
     try {
+      const limite24h = obtenerLimite24HorasISO()
+
       const { data, error } = await supabase
         .from('alertas')
         .select(`
@@ -49,6 +57,7 @@ export const reportesService = {
           nombre_ciudadano,
           alerta_fotos(url_foto)
         `)
+        .gte('created_at', limite24h)
         .order('created_at', { ascending: false })
 
       if (error) throw error
@@ -65,6 +74,8 @@ export const reportesService = {
       if (ids.length === 0) {
         return { success: true, alertas: [] }
       }
+
+      const limite24h = obtenerLimite24HorasISO()
 
       const { data, error } = await supabase
         .from('alertas')
@@ -84,6 +95,7 @@ export const reportesService = {
           alerta_fotos(url_foto)
         `)
         .in('id_cuadrante', ids)
+        .gte('created_at', limite24h)
         .order('created_at', { ascending: false })
 
       if (error) throw error
