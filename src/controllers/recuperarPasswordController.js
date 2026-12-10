@@ -8,7 +8,7 @@ export const recuperarPasswordController = {
     }
   },
 
-  // Paso 1: Validar que el correo exista en la tabla 'ciudadanos'
+  // Paso 1: Validar que el correo exista en la tabla 'ciudadanos' y no esté bloqueado
   async verificarUsuarioExistente(email) {
     if (!email || !email.includes('@')) {
       throw new Error('Por favor ingresa un correo electrónico válido.')
@@ -19,6 +19,10 @@ export const recuperarPasswordController = {
 
   // Paso 2: Cambiar contraseña con validaciones estrictas
   async cambiarPasswordDirecto({ email, password, confirmPassword }) {
+    if (!email || !email.includes('@')) {
+      throw new Error('Correo electrónico inválido para restablecer la contraseña.')
+    }
+
     if (!password || password.length < 6) {
       throw new Error('La contraseña debe tener al menos 6 caracteres.')
     }

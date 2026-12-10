@@ -1,6 +1,25 @@
 import { supabase } from './supabase'
 import { verificacionService } from './verifikService'
 
+const MENSAJE_CIUDADANO_BLOQUEADO =
+  'No puedes cambiar tu contraseña porque te encuentras bloqueado de GECAP.'
+
+  const validarEstadoActivoPorEmail = async (emailLimpio) => {
+    const { data, error } = await supabase.rpc('validar_estado_recuperacion_ciudadano', {
+      p_email: emailLimpio
+    })
+  
+    if (error) {
+      console.warn('Advertencia al consultar estado activo vía RPC:', error.message)
+      return
+    }
+  
+    const fila = Array.isArray(data) ? data[0] : data
+    if (fila && fila.bloqueado === true) {
+      throw new Error(MENSAJE_CIUDADANO_BLOQUEADO)
+    }
+  }
+
 // registrar ciudadano
 export const registrarCiudadano = async (userData) => {
   try {
@@ -149,6 +168,8 @@ export const verificarCiudadanoPorEmail = async (email) => {
 
     const emailLimpio = email.trim().toLowerCase()
 
+    await validarEstadoActivoPorEmail(emailLimpio)
+
     // Usar la RPC con SECURITY DEFINER para omitir bloqueos por RLS
     const { data: existe, error } = await supabase.rpc('existe_correo_ciudadano', {
       p_email: emailLimpio
@@ -172,15 +193,22 @@ export const verificarCiudadanoPorEmail = async (email) => {
 // Actualizar contraseña mediante la función RPC segura en Supabase Auth
 export const actualizarPasswordCiudadano = async (email, nuevaPassword) => {
   try {
+    const emailLimpio = email.trim().toLowerCase()
+
+    await validarEstadoActivoPorEmail(emailLimpio)
+
     const { error } = await supabase.rpc('actualizar_password_por_email', {
-      p_email: email.trim().toLowerCase(),
+      p_email: emailLimpio,
       p_nuevo_password: nuevaPassword
     })
 
     if (error) {
       console.error('Error en RPC actualizar password:', error.message)
 
-      
+      if (error.message && error.message.toLowerCase().includes('bloqueado')) {
+        throw new Error(MENSAJE_CIUDADANO_BLOQUEADO)
+      }
+
       if (error.message && error.message.includes('La nueva contraseña no puede ser igual')) {
         throw new Error('La nueva contraseña no puede ser igual a la contraseña que ya tenías registrada.')
       }
